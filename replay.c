@@ -32,7 +32,11 @@ int ingest(const int32_t *p,int bytes){
         unsigned h=p[i]&0xffffff;
         if(!h || p[i]&0x1000000)continue;
         int k=(h*2654435761u)>>13;
-        while(keys[k] && keys[k]!=h)k=(k+1)&0x7ffff;
+        int initial=k;
+        while(keys[k] && keys[k]!=h){
+            k=(k+1)&0x7ffff;
+            if(k==initial)return 0;
+        }
         keys[k]=h;
         Track *t=&tracks[k];
         if(p[i+1]>=1073741824){
@@ -41,7 +45,7 @@ int ingest(const int32_t *p,int bytes){
             if(strcmp(t->code,c)){
                 flush(t,h);
                 int valid=isupper((unsigned char)c[0]) && isupper((unsigned char)c[1]) && isupper((unsigned char)c[2]) && isdigit((unsigned char)c[3]);
-                for(int j=4;c[j] && j<8;j++)if(!isalnum((unsigned char)c[j]))valid=0;
+                for(int j=4;j<8 && c[j];j++)if(!isalnum((unsigned char)c[j]))valid=0;
                 strcpy(t->code,valid?c:"");
             }
             continue;

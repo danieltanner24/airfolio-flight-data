@@ -1,5 +1,5 @@
 """Build day indexes from the public adsb.lol replay files."""
-import ctypes, datetime as dt, pathlib, subprocess, os, re, tarfile, tempfile, time
+import ctypes, datetime as dt, pathlib, subprocess, os, re, tarfile
 from isal import igzip
 Path=pathlib.Path
 ROOT=Path(__file__).resolve().parent
@@ -39,7 +39,7 @@ def fetch(day,seed=None,replica='prod'):
         member=tarfile.TarInfo.frombuf(block[at:at+512],'ascii','strict')
         if at+512+member.size<=len(block):
             chunks[int(match[1])]=memoryview(block)[at+512:at+512+member.size]
-    if len(chunks)!=48: raise ValueError(f'{day} incomplete replay ({len(chunks)})')
+    if set(chunks)!=set(range(48)): raise ValueError(f'{day} incomplete replay ({len(chunks)})')
     return chunks
 
 def build(day,folder,seed=None):
