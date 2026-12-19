@@ -14,15 +14,28 @@ def length(url):
 
 def fetch(day,seed=None,replica='prod'):
     tag=f'v{day:%Y.%m.%d}-planes-readsb-{replica}-0'
-    url=f'https://github.com/adsblol/globe_history_{day.year}/releases/download/{tag}/{tag}.tar.a'
-    first=seed.read_bytes() if seed else request(url+'a',0,2097151)
+    if dt.date(2025,5,23)<=day<=dt.date(2025,6,12):tag+='tmp'
+    year=(day+dt.timedelta(days=1)).year if day.year in (2024,2025) else day.year
+    url=f'https://github.com/adsblol/globe_history_{year}/releases/download/{tag}/{tag}.tar'
+    candidates=[url+'.aa',url] if day.year==2024 else [url+'.aa']
+    for first_part in candidates:
+        try:
+            first=seed.read_bytes() if seed else request(first_part,0,2097151)
+            break
+        except subprocess.CalledProcessError:
+            if first_part==candidates[-1]:raise
+    size=length(first_part)
+    limit=min(1048576000,size)
     if b'./heatmap/' in first[:2097152]:
-        block=first+request(url+'a',len(first),1048575999)
+        block=first+request(first_part,len(first),limit-1)
+    elif size<2000000000:
+        block=request(first_part,size-limit,size-1)
     else:
+        url+='.a'
         blocks=[]
         remaining=1048576000
         part='a'
-        end=length(url+part)
+        end=size
         while end==2000000000:
             part=chr(ord(part)+1)
             end=length(url+part)

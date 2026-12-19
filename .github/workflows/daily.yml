@@ -2,29 +2,49 @@ name: Daily flight observations
 on:
   schedule:
     - cron: '23 6,15 * * *'
+    - cron: '41 * * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [daily, history]
+        default: daily
+      batch:
+        type: choice
+        options: ['12', '3']
+        default: '12'
 permissions:
   contents: write
 concurrency: daily-observations
 jobs:
   index:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 50
+    env:
+      MODE: ${{ inputs.mode || (github.event.schedule == '41 * * * *' && 'history' || 'daily') }}
+      BATCH: ${{ inputs.batch || '12' }}
     steps:
       - uses: actions/checkout@v6
+      - name: Check for outstanding dates
+        id: queue
+        run: python3 backlog.py
       - uses: actions/setup-python@v6
+        if: steps.queue.outputs.run == 'yes'
         with:
           python-version: '3.12'
       - name: Build and check indexes
+        if: steps.queue.outputs.run == 'yes'
         run: |
           python3 -m pip install isal==1.9.1
           cc -shared -fPIC -O3 replay.c -o replay.so
           python3 update.py
       - name: Publish compressed paths
+        if: steps.queue.outputs.run == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 publish.py
       - name: Publish data only
+        if: steps.queue.outputs.run == 'yes'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
