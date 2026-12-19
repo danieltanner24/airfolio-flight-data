@@ -26,7 +26,12 @@ known=json.loads((ROOT/'paths.json').read_text())
 deferred=ROOT/'deferred.json'
 retry=json.loads(deferred.read_text())
 mode=os.getenv("MODE","daily")
-if mode=="history":
+if mode=="repair":
+    day=dt.date.fromisoformat(os.environ["REBUILD_DATE"])
+    if day<first or day>=latest:raise ValueError("Choose a completed daily archive date")
+    targets={day}
+    backfill=[]
+elif mode=="history":
     targets=set()
     backfill=choose(latest,known,retry,int(os.getenv("BATCH") or "12"))
 else:
@@ -45,6 +50,11 @@ with tempfile.TemporaryDirectory() as tmp:
     rebuilt=set()
     for day in sorted(targets,reverse=True):
         if not available(day):
+            if mode=="repair":raise ValueError("Source unavailable")
+            continue
+        if mode=="repair":
+            if not available(day+one):raise ValueError("Overnight source unavailable")
+            compile_day(day,folder,out,paths)
             continue
         if day==latest or available(day+one) or not (out/f'{day+one}.zip').exists():
             compile_day(day,folder,out,paths)

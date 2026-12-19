@@ -7,8 +7,11 @@ on:
     inputs:
       mode:
         type: choice
-        options: [daily, history]
+        options: [daily, history, repair]
         default: daily
+      date:
+        description: "UTC day to rebuild in repair mode (YYYY-MM-DD)"
+        type: string
       batch:
         type: choice
         options: ['12', '3']
@@ -22,6 +25,7 @@ jobs:
     timeout-minutes: 50
     env:
       MODE: ${{ inputs.mode || (github.event.schedule == '41 * * * *' && 'history' || 'daily') }}
+      REBUILD_DATE: ${{ inputs.date }}
       BATCH: ${{ inputs.batch || '12' }}
     steps:
       - uses: actions/checkout@v6

@@ -5,6 +5,12 @@ import csv, datetime as dt, hashlib, json, math, re, zipfile
 
 ROOT = Path(__file__).resolve().parent
 registry = {h:(r,t) for h,r,t in csv.reader((ROOT/'registry.csv').open())}
+# Additional address assignments scoped to confirmed operators and dates.
+assignments=list(csv.reader((ROOT/'assignments.csv').open()))
+def aircraft(day):
+    return {(h,op):(reg,model) for h,reg,model,first,last,op in assignments
+            if first<=str(day)<=last}
+
 grid = defaultdict(list)
 for code,y,x in csv.reader((ROOT/'airports.csv').open()):
     y,x=float(y),float(x)
@@ -21,26 +27,27 @@ def airport(lat,lon):
         if d<best:best,code=d,name
     return code
 
-def read(path):
+def read(path,table):
     if not path.exists():return
     with path.open() as f:
         for row in csv.reader(f):
             call,hexcode,*points=row
-            if hexcode not in registry:continue
+            if hexcode not in registry and (hexcode,call[:3]) not in table:continue
             yield (call,hexcode),tuple(map(int,points[:6]))+(points[6],)
 
 def compile_day(day,folder,out,paths=None):
     start=int(dt.datetime.combine(day,dt.time(),tzinfo=dt.timezone.utc).timestamp())
+    table=aircraft(day)
     grouped=defaultdict(list)
-    for key,track in read(folder/f'{day}.csv'):
+    for key,track in read(folder/f'{day}.csv',table):
         grouped[key].append(track)
     tomorrow=day+dt.timedelta(days=1)
-    for key,track in read(folder/f'{tomorrow}.csv'):
+    for key,track in read(folder/f'{tomorrow}.csv',table):
         if key in grouped:grouped[key].append(track)
     lines=set()
     samples=defaultdict(list)
     for (call,h),tracks in grouped.items():
-        reg,model=registry[h]
+        reg,model=table.get((h,call[:3]),registry.get(h))
         tracks.sort()
         for i,(ts,stop,y,x,ey,ex,_) in enumerate(tracks):
             if not start<=ts<start+86400:break
