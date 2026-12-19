@@ -17,7 +17,7 @@ def fetch(day,seed=None,replica='prod'):
     if dt.date(2025,5,23)<=day<=dt.date(2025,6,12):tag+='tmp'
     year=(day+dt.timedelta(days=1)).year if day.year in (2024,2025) else day.year
     url=f'https://github.com/adsblol/globe_history_{year}/releases/download/{tag}/{tag}.tar'
-    candidates=[url+'.aa',url] if day.year==2024 else [url+'.aa']
+    candidates=[url+'.aa',url] if day.year<=2025 else [url+'.aa']
     for first_part in candidates:
         try:
             first=seed.read_bytes() if seed else request(first_part,0,2097151)

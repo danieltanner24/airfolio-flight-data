@@ -10,11 +10,12 @@ def choose(latest,known,retry,limit):
     for i in range(1,(latest-first).days+1):
         day=latest-dt.timedelta(days=i)
         key=day.isoformat()
-        if key in known:continue
         if key in retry:
             if retry[key]<=latest.isoformat():due.append(day)
-        else:groups.setdefault(day.year,[]).append(day)
+        elif key not in known:groups.setdefault(day.year,[]).append(day)
     chosen=due[-1:]
+    if chosen and chosen[0].year in groups:
+        groups[chosen[0].year]=groups.pop(chosen[0].year)
     while len(chosen)<limit and any(groups.values()):
         for group in groups.values():
             if group and len(chosen)<limit:chosen.append(group.pop(0))

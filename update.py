@@ -59,7 +59,9 @@ with tempfile.TemporaryDirectory() as tmp:
             complete=available(day+one)
             compile_day(day,folder,None,paths)
             if complete:retry.pop(str(day),None)
-            else:print(f"::warning::{day} missing overnight arrivals")
+            else:
+                retry[str(day)]=str(latest+7*one)
+                print(f"::warning::{day} missing overnight arrivals, retrying in a week")
         except Exception as exc:
             print(f"::warning::Deferring {day}: {str(exc)[:160]}")
             retry[str(day)]=str(latest+7*one)
