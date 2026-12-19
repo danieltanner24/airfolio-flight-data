@@ -27,9 +27,9 @@ def read(path):
         for row in csv.reader(f):
             call,hexcode,*points=row
             if hexcode not in registry:continue
-            yield (call,hexcode),tuple(map(int,points))
+            yield (call,hexcode),tuple(map(int,points[:6]))+(points[6],)
 
-def compile_day(day,folder,out):
+def compile_day(day,folder,out,paths=None):
     start=int(dt.datetime.combine(day,dt.time(),tzinfo=dt.timezone.utc).timestamp())
     grouped=defaultdict(list)
     for key,track in read(folder/f'{day}.csv'):
@@ -38,22 +38,33 @@ def compile_day(day,folder,out):
     for key,track in read(folder/f'{tomorrow}.csv'):
         if key in grouped:grouped[key].append(track)
     lines=set()
+    samples=defaultdict(list)
     for (call,h),tracks in grouped.items():
         reg,model=registry[h]
         tracks.sort()
-        for i,(ts,stop,y,x,ey,ex) in enumerate(tracks):
+        for i,(ts,stop,y,x,ey,ex,_) in enumerate(tracks):
             if not start<=ts<start+86400:break
             origin=airport(y,x)
             if not origin:continue
             for j in range(i,len(tracks)):
-                begin,end,sy,sx,lat,lon=tracks[j]
+                begin,end,sy,sx,lat,lon,_=tracks[j]
                 if end-ts>21*3600 or (j>i and begin-tracks[j-1][1]>6*3600):break
                 if j>i and airport(sy,sx) not in (None,origin):break
                 dest=airport(lat,lon)
                 if dest and dest!=origin and end-ts>=300:
                     lines.add(f'{call},{ts},{origin},{dest},{reg},{model}')
+                    if paths and call[3:].isdigit():
+                        trace=' '.join(t[6].strip() for t in tracks[i:j+1])
+                        samples[int(call[3:])%16].append(f'{call},{ts},{origin},{dest},{reg},{model},{trace}')
                     break
     if len(lines)<1000:raise ValueError(f'{day} only {len(lines)} observations')
+    if paths:
+        if len(samples)!=16:raise ValueError('Missing track shards')
+        paths.mkdir(exist_ok=True)
+        for shard,rows in samples.items():
+            with zipfile.ZipFile(paths/f'{day}-{shard}.zip','w') as z:
+                z.writestr(zipfile.ZipInfo('tracks.csv'),'\n'.join(sorted(rows))+'\n',compress_type=zipfile.ZIP_DEFLATED,compresslevel=3)
+    if out is None:return
     path=out/f'{day}.zip'
     info=zipfile.ZipInfo('flights.csv')
     with zipfile.ZipFile(path.with_suffix('.part'),'w') as archive:

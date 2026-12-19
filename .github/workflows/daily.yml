@@ -9,7 +9,7 @@ concurrency: daily-observations
 jobs:
   index:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -20,11 +20,15 @@ jobs:
           python3 -m pip install isal==1.9.1
           cc -shared -fPIC -O3 replay.c -o replay.so
           python3 update.py
+      - name: Publish compressed paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 publish.py
       - name: Publish data only
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add days/
+          git add days/ paths.json deferred.json
           if ! git diff --cached --quiet; then
             git commit -m "Update daily flight observations"
             git push

@@ -6,15 +6,26 @@
 
 // Decode little-endian 16-byte readsb replay records. Emit observed route
 // endpoints per callsign, never interpolated positions or passenger data.
+typedef struct { int time,y,x; } Sample;
 typedef struct {
+    Sample *points; int size,capacity;
     char code[9]; int first,last,lat,lon,x,y,count;
 } Track;
 static Track tracks[1<<19];
 static uint32_t keys[1<<19];
 static FILE *out;
 static void flush(Track *t, unsigned hex){
-    if(t->count>=3 && t->last-t->first>=30)
-        fprintf(out,"%s,%06X,%d,%d,%d,%d,%d,%d\n",t->code,hex,t->first,t->last,t->lat,t->lon,t->x,t->y);
+    if(t->count>=3 && t->last-t->first>=30){
+        fprintf(out,"%s,%06X,%d,%d,%d,%d,%d,%d,",t->code,hex,t->first,t->last,t->lat,t->lon,t->x,t->y);
+        for(int j=0;j<t->size;j++){
+            Sample p=t->points[j];
+            fprintf(out,"%d:%d:%d ",p.time,p.y/100,p.x/100);
+        }
+        if(t->size && t->points[t->size-1].time<t->last)
+            fprintf(out,"%d:%d:%d",t->last,t->x/100,t->y/100);
+        fputc('\n',out);
+    }
+    t->size=0;
     t->count=0;
 }
 int start(const char *path){
@@ -53,11 +64,21 @@ int ingest(const int32_t *p,int bytes){
         if(!t->code[0] || !now)continue;
         if(t->count && now-t->last>2700)flush(t,h);
         if(!t->count){t->first=now;t->lat=p[i+1];t->lon=p[i+2];}
+        if(!t->size || now-t->points[t->size-1].time>=60){
+            if(t->size==t->capacity){
+                if(t->capacity>=2048)return 0;
+                t->capacity=t->capacity?2*t->capacity:8;
+                Sample *tmp=realloc(t->points,t->capacity*sizeof(Sample));
+                if(!tmp)return 0;
+                t->points=tmp;
+            }
+            t->points[t->size++]=(Sample){now,p[i+1],p[i+2]};
+        }
         t->count++; t->last=now;t->x=p[i+1];t->y=p[i+2];
     }
     return now;
 }
 void finish(void){
-    for(int i=0;i<(1<<19);i++)if(keys[i])flush(&tracks[i],keys[i]);
+    for(int i=0;i<(1<<19);i++)if(keys[i]){flush(&tracks[i],keys[i]);free(tracks[i].points);}
     fclose(out);
 }
