@@ -3,7 +3,7 @@ import datetime as dt
 import tempfile, os, json
 from backlog import choose
 from daily import build, Path
-from index import compile_day, manifest, ROOT
+from index import compile_day, manifest, ROOT, repairs
 
 paths=ROOT/'routez'
 out=ROOT/'days'
@@ -36,6 +36,11 @@ elif mode=="history":
     backfill=choose(latest,known,retry,int(os.getenv("BATCH") or "12"))
 else:
     backfill=[]
+# Recheck previously skipped registrations and bootstrap the old daily indexes.
+fixes=[]
+if mode=='history':
+    fixes=[day for day in repairs(out,ROOT/'coverage',latest,limit=10000)
+           if retry.get(str(day),'')<=str(latest)][:2]
 with tempfile.TemporaryDirectory() as tmp:
     folder=Path(tmp)
     tried=set()
@@ -62,8 +67,15 @@ with tempfile.TemporaryDirectory() as tmp:
         if day>first and day-one not in rebuilt and available(day-one):
             compile_day(day-one,folder,out,paths)
             rebuilt.add(day-one)
+    for day in fixes:
+        if not available(day) or not available(day+one):
+            retry[str(day)]=str(latest+7*one)
+            continue
+        compile_day(day,folder,out,paths)
+        rebuilt.add(day)
+        retry.pop(str(day),None)
     for day in backfill:
-        if day in rebuilt:continue
+        if day in rebuilt or day in fixes:continue
         try:
             if not available(day):raise ValueError("Missing departure day")
             complete=available(day+one)
@@ -76,7 +88,7 @@ with tempfile.TemporaryDirectory() as tmp:
             print(f"::warning::Deferring {day}: {str(exc)[:160]}")
             retry[str(day)]=str(latest+7*one)
     deferred.write_text(json.dumps(retry,sort_keys=True,indent=1)+'\n')
-if mode!="history":manifest(out)
+if mode!="history" or fixes:manifest(out)
 if not (out/f'{latest-one}.zip').exists():
     print("::warning::Daily feed is more than one day behind. Check the upstream releases.")
 print("Latest indexed day",max(p.stem for p in out.glob('*.zip')))

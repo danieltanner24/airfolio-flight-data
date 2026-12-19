@@ -36,6 +36,12 @@ jobs:
         if: steps.queue.outputs.run == 'yes'
         with:
           python-version: '3.12'
+      - name: Validate registration logic
+        if: steps.queue.outputs.run == 'yes'
+        run: python3 -m unittest test_registrations
+      - name: Refresh registration directory
+        if: env.MODE != 'history'
+        run: python3 registrations.py
       - name: Build and check indexes
         if: steps.queue.outputs.run == 'yes'
         run: |
@@ -52,7 +58,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add days/ paths.json deferred.json
+          git add days/ paths.json deferred.json coverage/ supplements.csv
           if ! git diff --cached --quiet; then
             git commit -m "Update daily flight observations"
             git push

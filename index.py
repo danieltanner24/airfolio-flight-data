@@ -11,6 +11,28 @@ def aircraft(day):
     return {(h,op):(reg,model) for h,reg,model,first,last,op in assignments
             if first<=str(day)<=last}
 
+supplements=list(csv.reader((ROOT/'supplements.csv').open()))
+def additions(day):
+    key=str(day)
+    return {h:(reg,model) for h,reg,model,start,end,_ in supplements
+            if start<=key and (not end or key<=end) and h not in registry}
+
+def repairs(days,coverage,latest,limit=2):
+    # Avoid stale lookups without downloading the whole archive every refresh.
+    stale,unseen=[],[]
+    for path in sorted(days.glob('????-??-??.zip'),reverse=True):
+        day=dt.date.fromisoformat(path.stem)
+        if day>=latest:continue
+        tracked=coverage/f'{day}.csv'
+        if not tracked.exists():
+            unseen.append(day)
+            continue
+        current=additions(day)
+        with tracked.open() as f:
+            if any(tuple(row[1:])!=current.get(row[0],()) for row in csv.reader(f)):
+                stale.append(day)
+    return (stale+unseen)[:limit]
+
 grid = defaultdict(list)
 for code,y,x in csv.reader((ROOT/'airports.csv').open()):
     y,x=float(y),float(x)
@@ -27,27 +49,31 @@ def airport(lat,lon):
         if d<best:best,code=d,name
     return code
 
-def read(path,table):
+def read(path,table,extra,seen=None):
     if not path.exists():return
     with path.open() as f:
         for row in csv.reader(f):
             call,hexcode,*points=row
-            if hexcode not in registry and (hexcode,call[:3]) not in table:continue
+            if hexcode not in registry:
+                if seen is not None:seen.add(hexcode)
+                if hexcode not in extra and (hexcode,call[:3]) not in table:continue
             yield (call,hexcode),tuple(map(int,points[:6]))+(points[6],)
 
 def compile_day(day,folder,out,paths=None):
     start=int(dt.datetime.combine(day,dt.time(),tzinfo=dt.timezone.utc).timestamp())
     table=aircraft(day)
+    extra=additions(day)
+    seen=set()
     grouped=defaultdict(list)
-    for key,track in read(folder/f'{day}.csv',table):
+    for key,track in read(folder/f'{day}.csv',table,extra,seen):
         grouped[key].append(track)
     tomorrow=day+dt.timedelta(days=1)
-    for key,track in read(folder/f'{tomorrow}.csv',table):
+    for key,track in read(folder/f'{tomorrow}.csv',table,extra):
         if key in grouped:grouped[key].append(track)
     lines=set()
     samples=defaultdict(list)
     for (call,h),tracks in grouped.items():
-        reg,model=table.get((h,call[:3]),registry.get(h))
+        reg,model=table.get((h,call[:3]),registry.get(h) or extra.get(h))
         tracks.sort()
         for i,(ts,stop,y,x,ey,ex,_) in enumerate(tracks):
             if not start<=ts<start+86400:break
@@ -72,6 +98,14 @@ def compile_day(day,folder,out,paths=None):
             with zipfile.ZipFile(paths/f'{day}-{shard}.zip','w') as z:
                 z.writestr(zipfile.ZipInfo('tracks.csv'),'\n'.join(sorted(rows))+'\n',compress_type=zipfile.ZIP_DEFLATED,compresslevel=3)
     if out is None:return
+    if out==ROOT/'days':
+        # Only track addresses that could gain or lose a supplemental mapping.
+        coverage=ROOT/'coverage'
+        coverage.mkdir(exist_ok=True)
+        with (coverage/f'{day}.csv').open('w') as file:
+            for h in sorted(seen):
+                if h in extra:file.write(f'{h},{extra[h][0]},{extra[h][1]}\n')
+                else:file.write(h+'\n')
     path=out/f'{day}.zip'
     info=zipfile.ZipInfo('flights.csv')
     with zipfile.ZipFile(path.with_suffix('.part'),'w') as archive:

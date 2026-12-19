@@ -25,7 +25,8 @@ if __name__=='__main__':
     latest=dt.datetime.now(dt.timezone.utc).date()-dt.timedelta(days=1)
     pending=choose(latest,json.loads(Path('paths.json').read_text()),
                    json.loads(Path('deferred.json').read_text()),int(os.getenv('BATCH') or 12))
-    run=os.getenv('MODE')!='history' or bool(pending)
+    from index import repairs
+    run=bool(repairs(Path('days'),Path('coverage'),latest)) or os.getenv('MODE')!='history' or bool(pending)
     print('Next historical batch:',*[str(d) for d in pending])
     with open(os.environ['GITHUB_OUTPUT'],'a') as output:
         print('run='+('yes' if run else 'no'),file=output)
