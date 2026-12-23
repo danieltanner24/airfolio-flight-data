@@ -38,7 +38,7 @@ jobs:
           python-version: '3.12'
       - name: Validate registration logic
         if: steps.queue.outputs.run == 'yes'
-        run: python3 -m unittest test_registrations
+        run: python3 -m unittest test_registrations test_fleets
       - name: Refresh registration directory
         if: env.MODE != 'history'
         run: python3 registrations.py
@@ -48,6 +48,9 @@ jobs:
           python3 -m pip install isal==1.9.1
           cc -shared -fPIC -O3 replay.c -o replay.so
           python3 update.py
+      - name: Refresh airline fleets after new observations
+        if: env.MODE == 'daily'
+        run: python3 fleets.py || echo "::warning::Keeping the last verified fleet snapshot"
       - name: Publish compressed paths
         if: steps.queue.outputs.run == 'yes'
         env:

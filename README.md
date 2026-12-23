@@ -8,6 +8,12 @@ The processor reads readsb replay files from the daily adsb.lol GitHub releases,
 
 The daily workflow checks twice daily for new data. To run locally on Linux, install Python 3.12 and isal, compile with `cc -O3 -shared -fPIC replay.c -o replay.so` and run `python3 update.py`. Existing archives are preserved when sources are unavailable. The source database and resulting daily ZIPs are subject to the ODbL share-alike terms.
 
+## Airline fleets
+
+[days/fleets.json](days/fleets.json) contains an observed airline fleet directory under ODbL 1.0. The initial July–December 2026 observations come from MrAirspace and this daily feed. Model checks use the Mictronics aircraft database. Operator names and codes also draw on [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) and [airline metadata](https://github.com/imgmongelli/airlines-logos-dataset). Approximate home countries use [OpenFlights](https://openflights.org/data.html), OurAirports, departure patterns and corrections.
+
+The daily job runs `python3 fleets.py` after indexing. New registrations require at least three observations on two days in the latest 14 days with at least 80% agreement. Changes of operator require at least eight observations on five days and additional checks for shared callsigns. A tail absent for 60 days can drop out only if at least 55 days have substantial coverage and at least 85% of the operator's fleet of five or more aircraft was observed. Incomplete regions and tiny fleets can keep older registrations longer. Service callsigns include leases and partner flights. These observations cannot confirm delivery, ownership or retirement. The dates indicate source coverage and include gaps. Failed checks keep the previous file available.
+
 ## Recorded tracks
 
 The paths.json index maps UTC dates to 16 SHA-256 digests in shard order. Each release at tracks-YYYY-MM-DD contains YYYY-MM-DD-N.zip where N is the numeric part of the callsign modulo 16. The tracks.csv file has the six daily columns and a seventh field of space-separated UnixTime:latitude:longitude samples, coordinates in ten-thousandths of a degree. We retain roughly one observed point per minute and the segment endpoint. Reception gaps are common. Callsigns must have three letters followed by digits. Registration estimates use the registry snapshot above, which can be less accurate for older flights.
